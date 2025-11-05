@@ -1,0 +1,186 @@
+Module 1 – DBUtil.java
+import java.sql.*;
+import javax.swing.*;
+
+public class DBConnection {
+    private static Connection conn;
+
+    public static Connection getConnection() {
+        try {
+            if (conn == null || conn.isClosed()) {
+                // Change username/password according to your MySQL setup
+                conn = DriverManager.getConnection("jdbc:mysql://localhost:3306/studentdb", "root", "root");
+            }
+        } catch (SQLException e) {
+            JOptionPane.showMessageDialog(null, "❌ Database Connection Failed! Check MySQL Server.");
+        }
+        return conn;
+    }
+}
+Module 2 - Student.java
+Represents the student details and performs grade calculation.
+public class Student {
+    private String name;
+    private String rollNo;
+    private int sub1, sub2, sub3;
+    private int total;
+    private double average;
+    private char grade;
+
+    public Student(String name, String rollNo, int sub1, int sub2, int sub3) {
+        this.name = name;
+        this.rollNo = rollNo;
+        this.sub1 = sub1;
+        this.sub2 = sub2;
+        this.sub3 = sub3;
+        calculateGrade();
+    }
+
+    private void calculateGrade() {
+        total = sub1 + sub2 + sub3;
+        average = total / 3.0;
+        if (average >= 90) grade = 'A';
+        else if (average >= 80) grade = 'B';
+        else if (average >= 70) grade = 'C';
+        else if (average >= 60) grade = 'D';
+        else grade = 'F';
+    }
+
+    public int getTotal() { return total; }
+    public double getAverage() { return average; }
+    public char getGrade() { return grade; }
+    public String getName() { return name; }
+    public String getRollNo() { return rollNo; }
+    public int getSub1() { return sub1; }
+    public int getSub2() { return sub2; }
+    public int getSub3() { return sub3; }
+}
+Module – 3  StudentGradeAnalyzer.java
+Main GUI that uses the above two classes.
+import javax.swing.*;
+import javax.swing.table.DefaultTableModel;
+import java.awt.*;
+import java.awt.event.*;
+import java.sql.*;
+
+public class StudentGradeAnalyzer extends JFrame {
+    JTextField txtName, txtRoll, txtSub1, txtSub2, txtSub3;
+    JButton btnAdd, btnView;
+    JTable table;
+    DefaultTableModel model;
+
+    public StudentGradeAnalyzer() {
+        setTitle("Student Grade Analyzer");
+        setSize(750, 500);
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setLayout(null);
+
+        JLabel l1 = new JLabel("Name:"), l2 = new JLabel("Roll No:"),
+               l3 = new JLabel("Subject 1:"), l4 = new JLabel("Subject 2:"),
+               l5 = new JLabel("Subject 3:");
+        txtName = new JTextField();
+        txtRoll = new JTextField();
+        txtSub1 = new JTextField();
+        txtSub2 = new JTextField();
+        txtSub3 = new JTextField();
+
+        btnAdd = new JButton("Add Student");
+        btnView = new JButton("View Records");
+
+        l1.setBounds(30, 30, 100, 25); add(l1);
+        txtName.setBounds(120, 30, 150, 25); add(txtName);
+        l2.setBounds(30, 70, 100, 25); add(l2);
+        txtRoll.setBounds(120, 70, 150, 25); add(txtRoll);
+        l3.setBounds(30, 110, 100, 25); add(l3);
+        txtSub1.setBounds(120, 110, 150, 25); add(txtSub1);
+        l4.setBounds(30, 150, 100, 25); add(l4);
+        txtSub2.setBounds(120, 150, 150, 25); add(txtSub2);
+        l5.setBounds(30, 190, 100, 25); add(l5);
+        txtSub3.setBounds(120, 190, 150, 25); add(txtSub3);
+        btnAdd.setBounds(50, 240, 120, 30); add(btnAdd);
+        btnView.setBounds(180, 240, 120, 30); add(btnView);
+
+        model = new DefaultTableModel();
+        model.setColumnIdentifiers(new String[]{"Name", "Roll No", "Total", "Average", "Grade"});
+        table = new JTable(model);
+        JScrollPane pane = new JScrollPane(table);
+        pane.setBounds(300, 30, 420, 400);
+        add(pane);
+
+        btnAdd.addActionListener(e -> addStudent());
+        btnView.addActionListener(e -> displayStudents());
+    }
+
+    private void addStudent() {
+        String name = txtName.getText().trim();
+        String roll = txtRoll.getText().trim();
+        if (name.isEmpty() || roll.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Please enter Name and Roll No!");
+            return;
+        }
+        try {
+            int s1 = Integer.parseInt(txtSub1.getText());
+            int s2 = Integer.parseInt(txtSub2.getText());
+            int s3 = Integer.parseInt(txtSub3.getText());
+            Student student = new Student(name, roll, s1, s2, s3);
+
+            Connection conn = DBConnection.getConnection();
+            if (conn == null) {
+                JOptionPane.showMessageDialog(this, "Database connection failed!");
+                return;
+            }
+            PreparedStatement pst = conn.prepareStatement(
+                    "INSERT INTO students(name, roll_no, subject1, subject2, subject3, total, average, grade) VALUES (?,?,?,?,?,?,?,?)");
+            pst.setString(1, student.getName());
+            pst.setString(2, student.getRollNo());
+            pst.setInt(3, student.getSub1());
+            pst.setInt(4, student.getSub2());
+            pst.setInt(5, student.getSub3());
+            pst.setInt(6, student.getTotal());
+            pst.setDouble(7, student.getAverage());
+            pst.setString(8, String.valueOf(student.getGrade()));
+            pst.executeUpdate();
+
+            JOptionPane.showMessageDialog(this, "✅ Student Added Successfully!");
+            clearFields();
+            displayStudents();
+        } catch (NumberFormatException ex) {
+            JOptionPane.showMessageDialog(this, "Enter numeric marks only!");
+        } catch (SQLException ex) {
+            JOptionPane.showMessageDialog(this, "Database Error: " + ex.getMessage());
+        }
+    }
+
+    private void displayStudents() {
+        try {
+            Connection conn = DBConnection.getConnection();
+            if (conn == null) return;
+            Statement st = conn.createStatement();
+            ResultSet rs = st.executeQuery("SELECT * FROM students ORDER BY id DESC");
+            model.setRowCount(0);
+            while (rs.next()) {
+                model.addRow(new Object[]{
+                        rs.getString("name"),
+                        rs.getString("roll_no"),
+                        rs.getInt("total"),
+                        rs.getDouble("average"),
+                        rs.getString("grade")
+                });
+            }
+        } catch (SQLException e) {
+            JOptionPane.showMessageDialog(this, "Error fetching data!");
+        }
+    }
+
+    private void clearFields() {
+        txtName.setText("");
+        txtRoll.setText("");
+        txtSub1.setText("");
+        txtSub2.setText("");
+        txtSub3.setText("");
+    }
+
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(() -> new StudentGradeAnalyzer().setVisible(true));
+    }
+}
